@@ -15,6 +15,9 @@
 	<description>TaskFlow API</description>
 	<properties>
 		<java.version>17</java.version>
+		<!-- Override Spring Boot 3.2's Lombok (1.18.30) so annotation processing
+		     works on JDK 21-25 as well as the declared JDK 17 target. -->
+		<lombok.version>1.18.42</lombok.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -54,6 +57,43 @@
 
 	<build>
 		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-enforcer-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>enforce-java</id>
+						<goals>
+							<goal>enforce</goal>
+						</goals>
+						<configuration>
+							<rules>
+								<!-- Spring Boot 3.2 supports Java 17-21. Newer JDKs break
+								     Lombok/Mockito byte-code generation at test time. -->
+								<requireJavaVersion>
+									<version>[17,22)</version>
+									<message>Build with JDK 17-21. Set JAVA_HOME to a compatible JDK.</message>
+								</requireJavaVersion>
+							</rules>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<configuration>
+					<!-- JDK 23+ no longer runs classpath-discovered processors implicitly;
+					     declare Lombok explicitly so the build works on JDK 17-25. -->
+					<annotationProcessorPaths>
+						<path>
+							<groupId>org.projectlombok</groupId>
+							<artifactId>lombok</artifactId>
+							<version>${lombok.version}</version>
+						</path>
+					</annotationProcessorPaths>
+				</configuration>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
