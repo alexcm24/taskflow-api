@@ -117,4 +117,13 @@ class TaskControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.status").exists());
     }
+
+    @Test
+    void createRejectsUnknownPriorityValue() throws Exception {
+        mockMvc.perform(post("/api/projects/{projectId}/tasks", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("title", "Write docs", "priority", "URGENT"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Malformed request body"));
+    }
 }

@@ -2,6 +2,7 @@ package com.alexcanizares.taskflow.exception;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -39,6 +40,16 @@ public class GlobalExceptionHandler {
         String detail = "Invalid value '" + ex.getValue() + "' for parameter '" + ex.getName() + "'";
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
         problem.setTitle("Invalid request parameter");
+        return problem;
+    }
+
+    // Broken JSON, or a value Jackson can't convert (like an unknown enum), is the
+    // client's mistake. Without this it would fall through to the 500 handler below.
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ProblemDetail handleUnreadable(HttpMessageNotReadableException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "The request body is missing, isn't valid JSON, or has a value of the wrong type");
+        problem.setTitle("Malformed request body");
         return problem;
     }
 
