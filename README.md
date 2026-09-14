@@ -1,33 +1,53 @@
 # TaskFlow API
 
-A small REST API for managing **projects** and their **tasks**, built with
-Spring Boot 3.2, Spring Data JPA, Bean Validation, and an in-memory H2 database.
+A REST API for managing **projects** and their **tasks**, built with
+Spring Boot 3.2, Spring Data JPA, Bean Validation and PostgreSQL. The schema
+is managed with Flyway, and the service and its database run with Docker Compose.
 
 ## Requirements
 
 - **JDK 17–21** (Spring Boot 3.2 baseline; the build enforces this range)
 - Maven 3.9+
+- Docker (for the database, the container image and the integration tests)
 
 If your default JDK is newer than 21, point the build at a compatible one:
 
 ```bash
-export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 ```
 
 ## Run
 
+Everything in containers:
+
 ```bash
+docker compose up --build
+```
+
+Or only the database in a container and the API from Maven:
+
+```bash
+docker compose up -d db
 mvn spring-boot:run
 ```
 
-The API starts on `http://localhost:8080`.
+The API starts on `http://localhost:8080`. It connects to
+`jdbc:postgresql://localhost:5434/taskflow` by default; override with
+`DB_URL`, `DB_USERNAME` and `DB_PASSWORD`.
 
 - Swagger UI: `http://localhost:8080/swagger-ui.html`
 - OpenAPI JSON: `http://localhost:8080/v3/api-docs`
-- H2 console: `http://localhost:8080/h2-console` (JDBC URL `jdbc:h2:mem:taskflowdb`, user `sa`, no password)
 - Health: `http://localhost:8080/health`
 
-Data lives in memory and is reset on every restart.
+## Database
+
+Two tables, `projects` and `tasks`, linked by a `project_id` foreign key with
+`ON DELETE CASCADE`. Status and priority are stored as text with `CHECK`
+constraints, and tasks are indexed by project plus status and by project plus
+priority, matching the list filters.
+
+Flyway creates the schema from `src/main/resources/db/migration`. Hibernate
+only validates that the entities match it (`ddl-auto: validate`).
 
 ## Test
 
@@ -36,7 +56,26 @@ mvn verify
 ```
 
 Runs service unit tests (Mockito), controller web-slice tests (`@WebMvcTest`),
-and a full-context integration test against H2.
+and full-context integration tests against a real PostgreSQL database started
+by Testcontainers. Docker must be running.
+
+### Postman
+
+`postman/taskflow.postman_collection.json` covers every endpoint with success
+and error paths: 36 requests, each with test assertions on the status code
+and response body. Import it into Postman, or run it from the command line
+with Newman while the API is running:
+
+```bash
+npx newman run postman/taskflow.postman_collection.json
+```
+
+## CI
+
+GitHub Actions runs on every pull request and every push to `main`:
+
+- `mvn verify`, including the Testcontainers integration tests
+- the Postman collection through Newman, against the packaged API and a PostgreSQL service
 
 ## Endpoints
 
@@ -80,8 +119,14 @@ On task **update**, `title`, `status`, and `priority` are required (full replace
 
 ### Errors
 
-Failures return RFC 7807 `application/problem+json`. Validation errors include
-a field map:
+Failures return RFC 7807 `application/problem+json`:
+
+| Status | Title | When |
+| --- | --- | --- |
+| 400 | `Validation error` | A field breaks a validation rule; includes an `errors` map |
+| 400 | `Malformed request body` | The body isn't valid JSON, or a value has the wrong type (like an unknown enum) |
+| 400 | `Invalid request parameter` | A path or query parameter can't be converted (like a bad UUID) |
+| 404 | `Resource not found` | No project or task with that ID |
 
 ```json
 {
@@ -120,4 +165,7 @@ dto/          request/response records
 mapper/       entity <-> DTO mapping
 exception/    ResourceNotFoundException + global @RestControllerAdvice
 config/       JPA auditing, OpenAPI metadata
+
+src/main/resources/db/migration/   Flyway SQL migrations
+postman/                           Postman collection
 ```
